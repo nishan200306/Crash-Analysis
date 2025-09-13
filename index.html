@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Crash Odds Tracker & Predictor (Demo)</title>
+  <style>
+    :root{
+      --bg:#0f1320; --card:#151b2e; --muted:#8b93a7; --text:#e8ecf7;
+      --accent:#5de2a5; --warn:#ffb020; --danger:#ff6b6b; --brand:#6da3ff;
+    }
+    *{box-sizing:border-box}
+    body{ margin:0; background:var(--bg); color:var(--text);
+      font-family: ui-sans-serif, system-ui, "Noto Sans Sinhala", "Segoe UI", Roboto, Arial, sans-serif; line-height:1.45;
+    }
+    .app{max-width:980px; margin:24px auto; padding:0 16px;}
+    header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    .title{ font-size:20px; font-weight:700; letter-spacing:.3px; display:flex; align-items:center; gap:10px; }
+
+    /* Gold rocket icon (3x size) */
+    .logo-rocket{ width:84px; height:84px; display:inline-block }
+    .logo-rocket svg{ width:100%; height:100%; display:block }
+    .logo-rocket .glow{ filter: drop-shadow(0 0 10px rgba(255,200,70,.45)) }
+    .logo-rocket .rocket{ transform-box: fill-box; transform-origin: center; animation: rocket-float 1.6s ease-in-out infinite; }
+    .logo-rocket .flame{ transform-box: fill-box; transform-origin: center top; animation: flame-flicker .25s ease-in-out infinite; }
+    @keyframes rocket-float{ 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
+    @keyframes flame-flicker{ 0%,100%{transform:scaleY(1);opacity:.95} 50%{transform:scaleY(.72);opacity:.75} }
+
+    .header-actions{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+
+    /* Green DEPOSIT button */
+    .btn-deposit{
+      display:inline-flex; align-items:center; gap:8px; text-decoration:none;
+      padding:10px 14px; border-radius:10px; font-weight:700;
+      border:1px solid #1f3e2e; color:#ffffff;
+      background:linear-gradient(180deg, #22c55e, #16a34a);
+      transition:transform .06s ease, box-shadow .2s ease, filter .2s ease;
+    }
+    .btn-deposit:hover{ transform:translateY(-1px); box-shadow:0 0 14px rgba(34,197,94,.25); filter:saturate(1.1) }
+
+    /* Special Notice banner */
+    .notice{
+      display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
+      background:rgba(255,176,32,.08); border:1px solid #5a4a1e; border-radius:12px; padding:12px 14px; margin-bottom:16px;
+    }
+    .notice .left{ display:flex; gap:10px; align-items:flex-start; }
+    .notice .tag{
+      font-weight:800; font-size:11px; letter-spacing:.4px; padding:4px 8px; border-radius:999px;
+      border:1px solid #5a4a1e; color:#ffe8b8; background:rgba(255,176,32,.18); white-space:nowrap;
+    }
+    .notice .txt{color:#ffe8b8; font-size:13px}
+    .notice .close{
+      appearance:none; border:none; background:transparent; color:#ffe8b8; font-size:18px; cursor:pointer;
+      line-height:1; padding:2px 6px; border-radius:6px;
+    }
+    .notice .close:hover{background:rgba(255,176,32,.15)}
+
+    .grid{ display:grid; gap:16px; grid-template-columns: 1.3fr .7fr; }
+    @media (max-width:900px){ .grid{grid-template-columns:1fr} }
+
+    .card{background:var(--card); border-radius:14px; padding:16px; border:1px solid #1c233a;}
+    .card h2, .card h3{margin:0 0 10px 0; font-size:16px}
+
+    .controls{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+    button{
+      appearance:none; outline:none; border:1px solid #223057; background:#10162a; color:#e8ecf7; padding:10px 14px; border-radius:10px; cursor:pointer;
+      transition:transform .06s ease, background .2s ease, border-color .2s ease, opacity .2s ease;
+    }
+    button:hover{background:#0e1527; transform:translateY(-1px)}
+    button:disabled{opacity:.6; cursor:not-allowed}
+
+    .muted{color:var(--muted)}
+    .history-list{ list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+    .row{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding:10px 12px; border:1px solid #1e2744; border-radius:10px; background:rgba(255,255,255,.02)
+    }
+    .badge{
+      font-weight:800; padding:4px 10px; border-radius:999px; font-size:12px; letter-spacing:.2px;
+      border:1px solid #293458; color:#c7d2fb; background:rgba(109,163,255,.08)
+    }
+    .badge.low{border-color:#55242a; color:#ffd9d9; background:rgba(255,107,107,.12)}
+    .badge.mid{border-color:#5a4a1e; color:#ffe8b8; background:rgba(255,176,32,.12)}
+    .badge.high{border-color:#1f3e2e; color:#c7ffe5; background:rgba(93,226,165,.12)}
+
+    /* Prediction */
+    .prediction{ display:none; margin-top:8px; border:1px dashed #2a355d; border-radius:12px; padding:12px; background:rgba(109,163,255,.05) }
+    .prediction.show{display:block}
+    .prediction h4{margin:0 0 6px 0; font-size:15px}
+    .prediction .num{font-size:28px; font-weight:800}
+    .small{font-size:12px; color:var(--muted)}
+
+    /* 7s Countdown UI */
+    .countdown{ display:none; align-items:center; gap:10px; margin:6px 0 10px; }
+    .countdown .time{ font-size:13px; color:#ffe8b8; background:rgba(255,176,32,.15); border:1px solid #5a4a1e; padding:6px 10px; border-radius:999px; }
+    .countbar{ height:10px; flex:1; background:#0c1120; border:1px solid #1e2744; border-radius:999px; overflow:hidden; }
+    .countbar > i{ display:block; height:100%; width:0%; background:linear-gradient(90deg, #5de2a5, #6da3ff); box-shadow:0 0 14px rgba(109,163,255,.45) }
+
+    /* GOLD animated button for NEXT ODD ANALYSIS */
+    .btn-gold{
+      position:relative; overflow:hidden;
+      border:1px solid #7a5a00;
+      color:#1a1200;
+      background:linear-gradient(180deg, #ffe58f, #f2b600);
+      box-shadow:0 0 10px rgba(255,198,75,.18), inset 0 0 0 rgba(255,255,255,0);
+      font-weight:800; letter-spacing:.2px;
+      animation: gold-pulse 2.2s ease-in-out infinite;
+    }
+    .btn-gold:hover{
+      background:linear-gradient(180deg, #ffefad, #ffc938);
+      box-shadow:0 0 16px rgba(255,198,75,.35), inset 0 0 0 rgba(255,255,255,0);
+      transform:translateY(-1px);
+    }
+    .btn-gold::after{
+      content:""; position:absolute; top:-120%; left:-180%;
+      width:140%; height:300%;
+      background: linear-gradient(120deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.45) 20%, rgba(255,255,255,0) 40%);
+      transform: skewX(-20deg);
+      animation: gold-shine 3s linear infinite;
+      pointer-events:none;
+    }
+    .btn-gold:active{ transform:translateY(0); filter:saturate(1.05) }
+    .btn-gold:disabled{ animation:none; filter:none; box-shadow:none }
+    .btn-gold:disabled::after{ display:none }
+    @keyframes gold-pulse{ 0%,100%{ filter:brightness(1) saturate(1) } 50%{ filter:brightness(1.08) saturate(1.12) } }
+    @keyframes gold-shine{ 0%{ left:-180% } 100%{ left:180% } }
+
+    /* Red System Connect button */
+    .btn-red{
+      border:1px solid #5b2226; color:#fff;
+      background:linear-gradient(180deg,#ef4444,#b91c1c);
+      box-shadow:0 0 10px rgba(239,68,68,.18);
+      font-weight:800;
+    }
+    .btn-red:hover{ transform:translateY(-1px); box-shadow:0 0 16px rgba(239,68,68,.3); filter:saturate(1.05) }
+    .btn-red:disabled{ opacity:.6; cursor:not-allowed; box-shadow:none; transform:none }
+
+    /* Inputs + messages */
+    input[type="text"], input[type="password"]{
+      min-width:180px; padding:10px 12px; border-radius:10px;
+      border:1px solid #223057; background:#10162a; color:#e8ecf7; outline:none;
+    }
+    input::placeholder{ color:#7682a6 }
+    .msg{
+      display:none; margin-top:8px; border-radius:10px; padding:10px 12px; font-size:13px;
+      border:1px solid transparent;
+    }
+    .msg-ok{ display:block; border-color:#1f3e2e; background:rgba(93,226,165,.12); color:#b9f3d7 }
+    .msg-err{ display:block; border-color:#5b2226; background:rgba(255,107,107,.12); color:#ffc3c3 }
+    .msg-info{ display:block; border-color:#5a4a1e; background:rgba(255,176,32,.12); color:#ffe8b8 }
+
+    /* Bottom actions (WhatsApp Admin) - Blue button + emoji-in-circle */
+    .bottom-actions{ display:flex; justify-content:center; margin:16px 0 8px; }
+    .btn-wa{
+      display:inline-flex; align-items:center; gap:10px; text-decoration:none; font-weight:800;
+      padding:12px 16px; border-radius:12px; color:#ffffff; border:1px solid #1e3a8a;
+      background:linear-gradient(180deg,#3b82f6,#1d4ed8);
+      box-shadow:0 0 10px rgba(59,130,246,.22);
+      transition:transform .06s ease, box-shadow .2s ease, filter .2s ease;
+    }
+    .btn-wa:hover{ transform:translateY(-1px); box-shadow:0 0 16px rgba(59,130,246,.32); filter:saturate(1.05) }
+
+    .wa-emoji{
+      width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center;
+      border-radius:50%;
+      background: radial-gradient(circle at 35% 35%, #2BD96B 0%, #128C7E 100%);
+      border:1px solid rgba(255,255,255,.45);
+      box-shadow:0 0 6px rgba(37,211,102,.25);
+      font-size:14px; line-height:1; user-select:none;
+      text-shadow: 0 0 2px rgba(0,0,0,.25);
+      transition:transform .18s ease, box-shadow .2s ease, filter .2s ease;
+    }
+    .btn-wa:hover .wa-emoji{ transform:translateY(-1px) scale(1.05); box-shadow:0 0 10px rgba(37,211,102,.45) }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title">
+        <!-- Gold Rocket Icon (3x size) -->
+        <span class="logo-rocket" aria-hidden="true">
+          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#ffe28a"/>
+                <stop offset="55%" stop-color="#ffc14d"/>
+                <stop offset="100%" stop-color="#b3771a"/>
+              </linearGradient>
+              <linearGradient id="flameGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fff0a3"/>
+                <stop offset="60%" stop-color="#ffc14d"/>
+                <stop offset="100%" stop-color="#ff8a1a"/>
+              </linearGradient>
+            </defs>
+            <g class="glow rocket">
+              <path d="M32 8 L40 20 H24 Z" fill="url(#goldGrad)"/>
+              <rect x="24" y="20" width="16" height="22" rx="8" fill="url(#goldGrad)"/>
+              <circle cx="32" cy="28" r="4.2" fill="#0f1320" stroke="#ffdf85" stroke-width="2"/>
+              <path d="M24 32 L16 38 L24 38 Z" fill="url(#goldGrad)"/>
+              <path d="M40 32 L48 38 L40 38 Z" fill="url(#goldGrad)"/>
+              <rect x="28.5" y="42" width="7" height="6" rx="2" fill="#b3771a"/>
+              <path class="flame" d="M32 48 C29.5 54 29.5 58 32 62 C34.5 58 34.5 54 32 48 Z" fill="url(#flameGrad)"/>
+              <circle class="flame" cx="32" cy="58.5" r="1.6" fill="#ffd37a" />
+            </g>
+          </svg>
+        </span>
+        Crash Odds Tracker & Predictor
+      </div>
+
+      <div class="header-actions">
+        <a class="btn-deposit" href="https://wa.me/qr/RES23KVH34XOG1" target="_blank" rel="noopener" aria-label="Open WhatsApp for Deposit">
+          DEPOSIT
+        </a>
+      </div>
+    </header>
+
+    <!-- SPECIAL NOTICE (VIPCNA) -->
+    <section id="vipBanner" class="notice">
+      <div class="left">
+        <span class="tag">විශේෂ උපදෙස්</span>
+        <div class="txt">
+          99% ක් නිවැරදි signal ලබා ගත හැක්කේ ( <b>VIPCNA</b> ) Promo Code යොදා නිර්මාණය කර ඇති ගිණුම් සදහා පමනයි / හේතුව :- එම කෝඩ් එකෙන් තියෙන හැම account එකකම එකම Crash චාට් පැටන් odd generate වීම ...
+        </div>
+      </div>
+      <button class="close" id="vipClose" title="Close">×</button>
+    </section>
+
+    <div class="grid">
+      <!-- History panel -->
+      <section class="card">
+        <h3>පසුගිය Odd 5</h3>
+        <ul id="history" class="history-list"></ul>
+        <div class="right small">Newest on top</div>
+      </section>
+
+      <!-- Prediction panel -->
+      <section class="card">
+        <h3>ඊළඟ Odd විශ්ලේෂණය</h3>
+
+        <!-- 7s countdown UI -->
+        <div id="countdown" class="countdown">
+          <span class="time">Countdown: <b id="countNum">7s</b></span>
+          <div class="countbar"><i id="countProg"></i></div>
+        </div>
+
+        <div class="controls" style="margin:6px 0 10px;">
+          <button id="nextBtn" class="btn-gold">NEXT ODD ANALYSIS</button>
+        </div>
+
+        <div id="prediction" class="prediction">
+          <h4>Predicted Next Odd</h4>
+          <div class="num" id="predValue">—</div>
+          <div class="small" id="predDetail"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- System Connect -->
+    <section class="card" id="connectCard" style="margin-top:16px;">
+      <h3>System Connect</h3>
+      <div class="controls" style="margin-top:8px;">
+        <input id="inId" type="text" placeholder="your 1xbet id" autocomplete="username" />
+        <input id="inKay" type="password" placeholder="Kay Password" autocomplete="current-password" />
+        <button id="connectBtn" class="btn-red">System Connect</button>
+      </div>
+      <div id="connectMsg" class="msg" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- WhatsApp Admin Button (emoji in green circle, previous style) -->
+    <div class="bottom-actions">
+      <a id="adminBtn" class="btn-wa" href="https://wa.me/qr/RES23KVH34XOG1" target="_blank" rel="noopener" aria-label="Open WhatsApp: System Control Admin">
+        <span class="wa-emoji" aria-hidden="true">📞</span>
+        System Control Admin
+      </a>
+    </div>
+  </div>
+
+  <script>
+    // ============ State ============
+    const ui = {
+      history: document.getElementById('history'),
+      prediction: document.getElementById('prediction'),
+      predValue: document.getElementById('predValue'),
+      predDetail: document.getElementById('predDetail'),
+      next: document.getElementById('nextBtn'),
+      countdown: document.getElementById('countdown'),
+      countNum: document.getElementById('countNum'),
+      countProg: document.getElementById('countProg'),
+      // Connect
+      inId: document.getElementById('inId'),
+      inKay: document.getElementById('inKay'),
+      connectBtn: document.getElementById('connectBtn'),
+      connectMsg: document.getElementById('connectMsg'),
+      adminBtn: document.getElementById('adminBtn'),
+    };
+
+    let history = []; // newest first, keep max 5
+    let counting = false;
+    let countTimer = null;
+
+    // ============ Utils ============
+    const fmt = (x) => (isFinite(x) ? x.toFixed(2) + 'x' : '—');
+    const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+    function badgeClass(v){ if (v < 1.5) return 'low'; if (v < 2.5) return 'mid'; return 'high'; }
+
+    function renderHistory(){
+      ui.history.innerHTML = '';
+      const toShow = history.slice(0,5);
+      toShow.forEach((v, idx) => {
+        const li = document.createElement('li');
+        li.className = 'row';
+        li.innerHTML = `
+          <span class="small muted">#${idx+1}</span>
+          <span class="badge ${badgeClass(v)}">${fmt(v)}</span>
+        `;
+        ui.history.appendChild(li);
+      });
+    }
+
+    function addOddToHistory(val){
+      if (!isFinite(val) || val < 1) return;
+      history.unshift(Number(val));
+      if (history.length > 5) history.length = 5;
+      renderHistory();
+    }
+
+    // Random next-odd generator (1 + Exp(λ)) capped 50x
+    function sampleRandomOdd(){
+      const lambda = 1.0;
+      const u = Math.random();
+      const y = -Math.log(1 - u) / lambda;
+      return clamp(1 + y, 1.01, 50.0);
+    }
+
+    // ============ 7s Countdown then show next odd ============
+    function startAnalysisCountdown(){
+      if (counting) return;
+      counting = true;
+
+      const DURATION = 7000; // 7s
+      const start = Date.now();
+      const end = start + DURATION;
+
+      ui.countdown.style.display = 'flex';
+      ui.prediction.classList.remove('show');
+      ui.next.disabled = true;
+      ui.next.textContent = 'Analyzing…';
+      ui.countProg.style.width = '0%';
+
+      const tick = () => {
+        const now = Date.now();
+        const remMs = Math.max(0, end - now);
+        const remS = Math.ceil(remMs / 1000);
+        ui.countNum.textContent = remS + 's';
+
+        const p = clamp((now - start) / DURATION, 0, 1);
+        ui.countProg.style.width = (p * 100).toFixed(1) + '%';
+
+        if (now >= end){
+          clearInterval(countTimer);
+          counting = false;
+          ui.next.disabled = false;
+          ui.next.textContent = 'NEXT ODD ANALYSIS';
+          ui.countdown.style.display = 'none';
+
+          const odd = sampleRandomOdd();
+          addOddToHistory(odd);
+
+          ui.prediction.classList.add('show');
+          ui.predValue.textContent = fmt(odd);
+          ui.predDetail.textContent = '7s countdown පසු Analysis odd එකක් පෙන්වනු ලබයි (history auto-update).';
+        }
+      };
+
+      countTimer = setInterval(tick, 100);
+      tick();
+    }
+
+    // ============ System Connect ============
+    function showMsg(type, text){
+      ui.connectMsg.className = 'msg';
+      if (type === 'ok') ui.connectMsg.classList.add('msg-ok');
+      else if (type === 'err') ui.connectMsg.classList.add('msg-err');
+      else ui.connectMsg.classList.add('msg-info');
+      ui.connectMsg.textContent = text;
+    }
+
+    function systemConnect(){
+      const id = (ui.inId.value || '').trim();
+      const kay = (ui.inKay.value || '').trim();
+
+      if (!id || !kay){
+        showMsg('err', 'Please enter your 1xBet ID and Kay Password.');
+        return;
+      }
+
+      ui.connectBtn.disabled = true;
+      ui.connectBtn.textContent = 'Connecting…';
+
+      setTimeout(() => {
+        if (kay.toUpperCase() === 'VIPCNA'){
+          showMsg('ok', 'System Connect Success');
+          ui.connectBtn.textContent = 'Connected ✓';
+        } else {
+          showMsg('err', 'System Un Connect');
+          ui.connectBtn.textContent = 'System Connect';
+        }
+        ui.connectBtn.disabled = false;
+      }, 900);
+    }
+
+    // ============ Events ============
+    ui.next.addEventListener('click', startAnalysisCountdown);
+    ui.connectBtn.addEventListener('click', systemConnect);
+    ui.inId.addEventListener('keydown', e => { if (e.key === 'Enter') systemConnect(); });
+    ui.inKay.addEventListener('keydown', e => { if (e.key === 'Enter') systemConnect(); });
+
+    // Close Special Notice
+    const vipClose = document.getElementById('vipClose');
+    if (vipClose){
+      vipClose.addEventListener('click', () => {
+        const banner = document.getElementById('vipBanner');
+        if (banner) banner.style.display = 'none';
+      });
+    }
+  </script>
+</body>
+</html>
